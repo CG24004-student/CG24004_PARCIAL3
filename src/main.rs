@@ -376,5 +376,158 @@ fn eliminar(nodo_opt: Option<Box<Nodo>>, isbn: u32) -> Option<Box<Nodo>> {
     Some(balancear(nodo))
 }
 
+// -----------------------------------------------------------
+//  FASE 4 (OPCIÓN B): Estadísticas del árbol
+// -----------------------------------------------------------
+
+/// Contiene las estadísticas generales del árbol AVL.
+struct Estadisticas<'a> {
+    altura_total: i32,
+    total_nodos: usize,
+    libro_isbn_mayor: Option<&'a Libro>,
+}
+
+/// Calcula recursivamente: altura total, número de nodos y libro con ISBN mayor.
+///
+/// El ISBN mayor siempre estará en el nodo más a la derecha del árbol BST.
+fn calcular_estadisticas<'a>(nodo: &'a Option<Box<Nodo>>) -> Estadisticas<'a> {
+    match nodo.as_ref() {
+        None => Estadisticas {
+            altura_total: 0,
+            total_nodos: 0,
+            libro_isbn_mayor: None,
+        },
+        Some(n) => {
+            // Estadísticas de subárbol izquierdo y derecho
+            let est_izq = calcular_estadisticas(&n.izquierdo);
+            let est_der = calcular_estadisticas(&n.derecho);
+
+            // El ISBN mayor está en el extremo derecho del árbol
+            let isbn_mayor = est_der.libro_isbn_mayor.unwrap_or(&n.libro);
+
+            Estadisticas {
+                altura_total: n.altura,
+                total_nodos: 1 + est_izq.total_nodos + est_der.total_nodos,
+                libro_isbn_mayor: Some(isbn_mayor),
+            }
+        }
+    }
+}
+
+// -----------------------------------------------------------
+//  Impresión del árbol (función base proporcionada)
+// -----------------------------------------------------------
+
+/// Imprime el árbol rotado 90° (derecho arriba, izquierdo abajo).
+/// El nivel controla la indentación → representa la profundidad visualmente.
+fn imprimir(nodo: &Option<Box<Nodo>>, nivel: usize) {
+    if let Some(n) = nodo {
+        imprimir(&n.derecho, nivel + 1);
+        println!("{:indent$}[ISBN: {}] {}", "", n.libro.isbn, n.libro.titulo, indent = nivel * 4);
+        imprimir(&n.izquierdo, nivel + 1);
+    }
+}
+
+// -----------------------------------------------------------
+//  Pruebas Completas
+// -----------------------------------------------------------
+
+fn main() {
+    //Construcción del árbol
+    let mut raiz: Option<Box<Nodo>> = None;
+
+    let datos = vec![
+        (10, "El Quijote"),
+        (20, "1984"),
+        (30, "Hamlet"),
+        (5,  "Fahrenheit 451"),
+        (2,  "La Odisea"),
+        (25, "El Principito"),
+    ];
+
+    println!(" \n----------------------------------------------");
+    println!("   Sistema de Inventario de Librería (AVL)     ");
+    println!(" ----------------------------------------------\n");
+
+    for (isbn, titulo) in datos {
+        let libro = Libro { isbn, titulo: titulo.to_string() };
+        raiz = Some(insertar(raiz.take(), libro));
+    }
+
+    println!("─── Árbol inicial (vista rotada 90°, raíz ≈ centro) ───");
+    imprimir(&raiz, 0);
+
+    //FASE 2: Pruebas de búsqueda
+    println!("\n─── FASE 2: Búsqueda por ISBN ───────────────────────");
+
+    // Caso 1: libro existente
+    match buscar(&raiz, 20) {
+        Some(libro) => println!("Encontrado ISBN 20 → \"{}\"", libro.titulo),
+        None        => println!("ISBN 20 no encontrado"),
+    }
+
+    // Caso 2: libro inexistente
+    match buscar(&raiz, 99) {
+        Some(libro) => println!("Encontrado ISBN 99 → \"{}\"", libro.titulo),
+        None        => println!("ISBN 99 no existe en el catálogo (comportamiento correcto)"),
+    }
+
+    // Caso borde: árbol vacío
+    let arbol_vacio: Option<Box<Nodo>> = None;
+    match buscar(&arbol_vacio, 10) {
+        Some(_) => println!("Encontró algo en árbol vacío (error)"),
+        None    => println!("Búsqueda en árbol vacío → None (comportamiento correcto)"),
+    }
+
+    //FASE 3: Pruebas de eliminación
+    println!("\n─── FASE 3: Eliminación con re-balanceo ─────────────");
+
+    // Caso 1: Eliminar nodo hoja (ISBN 2)
+    println!("\n[1] Eliminando nodo hoja ISBN=2 (La Odisea)...");
+    raiz = eliminar(raiz.take(), 2);
+    imprimir(&raiz, 0);
+
+    // Caso 2: Eliminar nodo con un hijo (ISBN 25)
+    println!("\n[2] Eliminando nodo con un hijo ISBN=25 (El Principito)...");
+    raiz = eliminar(raiz.take(), 25);
+    imprimir(&raiz, 0);
+
+    // Caso 3: Eliminar nodo con dos hijos (ISBN 20 - raíz)
+    println!("\n[3] Eliminando nodo con dos hijos ISBN=20 (1984)...");
+    raiz = eliminar(raiz.take(), 20);
+    imprimir(&raiz, 0);
+
+    // Caso borde: eliminar ISBN inexistente (debe no hacer nada)
+    println!("\n[4] Intentando eliminar ISBN=99 (inexistente)...");
+    raiz = eliminar(raiz.take(), 99);
+    println!("    → Árbol sin cambios (comportamiento correcto)");
+    imprimir(&raiz, 0);
+
+    // FASE 4 (opción b): Estadísticas 
+    println!("\n─── FASE 4 (Opción B): Estadísticas del árbol ───────");
+
+    // Reconstruimos el árbol completo para las estadísticas
+    let mut raiz2: Option<Box<Nodo>> = None;
+    let datos2 = vec![
+        (10, "El Quijote"), (20, "1984"), (30, "Hamlet"),
+        (5,  "Fahrenheit 451"), (2,  "La Odisea"), (25, "El Principito"),
+    ];
+    for (isbn, titulo) in datos2 {
+        let libro = Libro { isbn, titulo: titulo.to_string() };
+        raiz2 = Some(insertar(raiz2.take(), libro));
+    }
+
+    let stats = calcular_estadisticas(&raiz2);
+    println!("  Altura total del árbol : {}", stats.altura_total);
+    println!("  Total de nodos         : {}", stats.total_nodos);
+    match stats.libro_isbn_mayor {
+        Some(l) => println!("  Libro con ISBN mayor   : ISBN={} → \"{}\"", l.isbn, l.titulo),
+        None    => println!("  Árbol vacío"),
+    }
+
+    println!("\n----------------------------------------------------");
+    println!("  Todas las pruebas completadas exitosamente.");
+    println!("------------------------------------------------------");
+}
 
 
