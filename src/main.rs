@@ -270,3 +270,111 @@ fn buscar<'a>(nodo: &'a Option<Box<Nodo>>, isbn: u32) -> Option<&'a Libro> {
     }
 }
 
+// -----------------------------------------------------------
+//  FASE 3: Eliminación con re-balanceo
+// -----------------------------------------------------------
+
+/// Encuentra y devuelve una referencia al nodo con el ISBN mínimo del subárbol.
+/// Usado para hallar el sucesor in-orden (mínimo del subárbol derecho).
+fn encontrar_minimo(nodo: &Box<Nodo>) -> &Libro {
+    match &nodo.izquierdo {
+        None => &nodo.libro,           // Sin hijo izquierdo: este es el mínimo
+        Some(izq) => encontrar_minimo(izq),
+    }
+}
+
+/// Elimina el nodo con ISBN mínimo del subárbol y retorna la nueva raíz.
+fn eliminar_minimo(mut nodo: Box<Nodo>) -> Option<Box<Nodo>> {
+    if nodo.izquierdo.is_none() {
+        // Este nodo es el mínimo; su hijo derecho (si existe) lo reemplaza
+        return nodo.derecho.take();
+    }
+    // Eliminar recursivamente en el subárbol izquierdo
+    nodo.izquierdo = eliminar_minimo(nodo.izquierdo.take().unwrap());
+    actualizar_altura(&mut nodo);
+    Some(balancear(nodo))
+}
+
+/// Aplica las rotaciones necesarias para mantener la propiedad AVL.
+/// Se llama después de cualquier modificación estructural (inserción o eliminación).
+fn balancear(mut nodo: Box<Nodo>) -> Box<Nodo> {
+    let balance = obtener_balance(&nodo);
+
+    // Pesado a la izquierda
+    if balance > 1 {
+        // Verificar si el hijo izquierdo está pesado a la derecha (caso Izq-Der)
+        if obtener_balance(nodo.izquierdo.as_ref().unwrap()) < 0 {
+            let hijo_izq = nodo.izquierdo.take().unwrap();
+            nodo.izquierdo = Some(rotar_izquierda(hijo_izq));
+        }
+        return rotar_derecha(nodo);
+    }
+
+    // Pesado a la derecha
+    if balance < -1 {
+        // Verificar si el hijo derecho está pesado a la izquierda (caso Der-Izq)
+        if obtener_balance(nodo.derecho.as_ref().unwrap()) > 0 {
+            let hijo_der = nodo.derecho.take().unwrap();
+            nodo.derecho = Some(rotar_derecha(hijo_der));
+        }
+        return rotar_izquierda(nodo);
+    }
+
+    nodo  // Ya balanceado
+}
+
+/// Elimina el nodo con el ISBN dado y retorna la nueva raíz del subárbol.
+///
+/// Casos manejados:
+///   1. Nodo hoja (sin hijos) -> simplemente se elimina (retorna None).
+///   2. Nodo con un solo hijo -> ese hijo lo reemplaza.
+///   3. Nodo con dos hijos    -> se reemplaza con el sucesor in-orden
+///                               (mínimo del subárbol derecho), se elimina
+///                                dicho sucesor del subárbol derecho, y se
+///                                re-balancea.
+/// Tras cada eliminación se actualizan altura y balance (rotaciones si necesario).
+fn eliminar(nodo_opt: Option<Box<Nodo>>, isbn: u32) -> Option<Box<Nodo>> {
+    // Si el árbol/subárbol está vacío, no hay nada que eliminar
+    let mut nodo = nodo_opt?;
+
+    if isbn < nodo.libro.isbn {
+        // El ISBN a eliminar está en el subárbol izquierdo
+        nodo.izquierdo = eliminar(nodo.izquierdo.take(), isbn);
+    } else if isbn > nodo.libro.isbn {
+        // El ISBN a eliminar está en el subárbol derecho
+        nodo.derecho = eliminar(nodo.derecho.take(), isbn);
+    } else {
+        // --- Nodo encontrado: aplicar uno de los tres casos ---
+
+        match (nodo.izquierdo.take(), nodo.derecho.take()) {
+            // Caso 1: Nodo hoja → eliminar directamente
+            (None, None) => return None,
+
+            // Caso 2a: Solo hijo derecho → el hijo derecho reemplaza al nodo
+            (None, Some(der)) => return Some(der),
+
+            // Caso 2b: Solo hijo izquierdo → el hijo izquierdo reemplaza al nodo
+            (Some(izq), None) => return Some(izq),
+
+            // Caso 3: Dos hijos → usar sucesor in-orden
+            (Some(izq), Some(der)) => {
+                // Encontrar el sucesor: mínimo del subárbol derecho
+                let sucesor_libro = encontrar_minimo(&der).clone();
+                // Eliminar el sucesor del subárbol derecho
+                let nuevo_der = eliminar_minimo(der);
+                // Reemplazar el libro del nodo actual con el del sucesor
+                nodo.libro = sucesor_libro;
+                // Restaurar hijos
+                nodo.izquierdo = Some(izq);
+                nodo.derecho = nuevo_der;
+            }
+        }
+    }
+
+    // Actualizar altura y re-balancear antes de retornar
+    actualizar_altura(&mut nodo);
+    Some(balancear(nodo))
+}
+
+
+
