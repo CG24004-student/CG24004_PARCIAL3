@@ -243,3 +243,30 @@ fn insertar(nodo_opt: Option<Box<Nodo>>, libro: Libro) -> Box<Nodo> {
     nodo
 }
 
+// -----------------------------------------------------------
+//  FASE 2: Motor de Consulta : Búsqueda eficiente (sin copias)
+// -----------------------------------------------------------
+
+/// Busca un libro por ISBN y devuelve una referencia (&Libro) sin copiar datos.
+/// Uso de referencias:
+///   - El parámetro es &Option<Box<Nodo>>: préstamo inmutable del árbol.
+///   - El retorno Option<&Libro> enlaza su lifetime al préstamo de entrada,
+///     garantizando que la referencia es válida mientras el árbol exista.
+///   - No se usa .clone() en ningún momento: cero copias de datos.
+
+fn buscar<'a>(nodo: &'a Option<Box<Nodo>>, isbn: u32) -> Option<&'a Libro> {
+    // Extraemos referencia al Box interno; si es None retornamos None
+    let n = nodo.as_ref()?;
+
+    if isbn == n.libro.isbn {
+        // Encontrado: devolvemos referencia al libro dentro del nodo
+        Some(&n.libro)
+    } else if isbn < n.libro.isbn {
+        // ISBN buscado es menor → buscar en subárbol izquierdo
+        buscar(&n.izquierdo, isbn)
+    } else {
+        // ISBN buscado es mayor → buscar en subárbol derecho
+        buscar(&n.derecho, isbn)
+    }
+}
+
